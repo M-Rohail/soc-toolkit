@@ -1,73 +1,97 @@
-# Case-005: SSH BRUTE FORCE ATTACK
+```markdown
+# CASE-005: SSH Brute Force Attack (Detected, Contained & Remediated)
 
 **Date:** 2026-12-30
 **Analyst:** Muhammad Rohail
-**Environment:** Home Lab (isolated - Kali + Ubantu VMs)
-**Severity:** HIGH (Successful compromise)
+**Environment:** Home Lab (isolated — Kali + Ubuntu VMs)
+**Severity:** HIGH (successful compromise, now remediated)
 
 ## Summary
-An SSH brute force attack was launched from 192.168.56.101 (Kali) against an 
-Ubuntu server (192.168.56.102) on the same isolated network. The attacker targeted the user "rohail"
-using the tool Hydra, guessed a week password, and gained full SSH access. The attack was detected 
-through log analysis and a custome detection tool, then contained by blocking the attacker's IP and
-terminating the session.
+An SSH brute force attack was launched from 192.168.56.101 (Kali) against an
+Ubuntu server (192.168.56.102) on the same isolated network. The attacker
+targeted the user "rohail" using Hydra, guessed a weak password, and gained
+full SSH access. The attack was detected through log analysis and a custom
+detection tool, contained by blocking the attacker, and permanently remediated
+by hardening the SSH service.
 
 ## Affected System
 - Target: Ubuntu Server (192.168.56.102)
-- Service: SSH (port 22) - open SSH 10.2p1
-- Compromised account: Rohail
+- Service: SSH (port 22) — OpenSSH 10.2p1
+- Compromised account: rohail
 
 ## Attacker
-- Source Ip: 192.168.56.101 (Kali Linux)
+- Source IP: 192.168.56.101 (Kali Linux)
 - Tool used: Hydra
 - Method: Dictionary-based password guessing
 
 ## Timeline
--23:29:02 - Successful login from 192.168.56.101 (Password cracked)
--23:29:04-23:29:05 - 5 failed password attempt from the same IP
-- ( Note: Success and failure overlap because Hydra ran parallel tasks)
+- 23:29:02 — Successful login from 192.168.56.101 (password cracked)
+- 23:29:04–23:29:05 — 5 failed password attempts from the same IP
+- (Note: success and failures overlap because Hydra ran parallel tasks)
 
 ## Detection
 The attack was identified by:
 1. Reviewing /var/log/auth.log and spotting multiple "Failed password"
-enteries from a single IP with in one second.
-2. Running a custom python tool (brute force detector.py), which parsed the log and
-flagged the source IP automatically.
+   entries from a single IP within one second.
+2. Running a custom Python tool (bruteforcedetector.py), which parsed the
+   log and automatically flagged the source IP.
 
-##Analysis
+## Evidence
+Log entries from /var/log/auth.log:
+```
 
-A brute-force attack was detected from IP address 192.168.56.101, with 5 failed SSH login attempts recorded.
-The investigation identified a successful SSH login following the failed attempts.
-The compromised account was potentially exposed to unauthorized access, allowing the attacker to execute commands and access files based on the account's permissions.
+23:29:04 sshd: Failed password for rohail from 192.168.56.101 port 40440 ssh2\
+23:29:05 sshd: Failed password for rohail from 192.168.56.101 port 40446 ssh2\
+23:29:02 sshd: Accepted password for rohail from 192.168.56.101 port 40468 ssh2
+```
+Detection tool output:
+```
 
-##MITRE ATT&CK
+\====== Analysis =======\
+Brute Force: 192.168.56.101 - 5 Failed attempts
+```
 
-Tactic: Credential Access
-Technique: T1110 — Brute Force
+## MITRE ATT&CK
+- T1110 — Brute Force
 
-##Impact
+## Impact
+HIGH. The attacker successfully cracked the password and gained full SSH
+access to the system, enabling file access and command execution as the user.
 
-Severity: HIGH
+## Response Actions (Immediate Containment)
+1. Blocked the attacker's IP using the firewall (ufw deny from 192.168.56.101).
+2. Terminated the active malicious SSH session.
+3. Changed the compromised account password.
 
-The attacker successfully gained SSH access to the system using compromised credentials.
-This could lead to unauthorized file access, command execution, and potential privilege escalation.
+## Remediation Implemented (Permanent Fix)
+To prevent recurrence, a layered defense was applied:
+1. Installed and configured fail2ban to automatically ban any IP after 3
+   failed login attempts (bantime 10m).
+2. Replaced the weak password with a strong one.
+3. Disabled SSH password authentication entirely
+   (PasswordAuthentication no), allowing key-based login only.
 
-## Response Actions Taken
+## Validation (Testing the Defense)
+The attack was re-attempted from Kali after remediation:
+- fail2ban automatically banned 192.168.56.101 during the attempt.
+- With password authentication disabled, Hydra could not proceed:
+```
 
-- Blocked the suspicious IP address using UFW.
-- Terminated the unauthorized SSH session.
-- Recommended an immediate password change for the affected account.
-- Reviewed SSH authentication logs for additional suspicious activity.
+[ERROR] target ssh://192.168.56.102:22/ does not support password authentication
+```
+Result: brute force is no longer possible against this host.
+
+## Lessons Learned
+- A single defense is not enough. Hydra's fast parallel attempts cracked a
+  weak password before fail2ban's ban threshold triggered.
+- Layered defense (fail2ban + strong password + disabled password auth) is
+  required for real protection.
+- An open port does not mean login is allowed — disabling password auth keeps
+  the service running while blocking password-based brute force.
 
 ## Recommendations
+1. Enforce SSH key-only authentication on all servers.
+2. Deploy fail2ban (or equivalent) across the fleet.
+3. Enforce strong password policies.
+4. Forward logs to a central SIEM so evidence cannot be deleted by an attacker.
 
-- Disable SSH password authentication and use SSH keys.
-- Configure Fail2ban to automatically block repeated failed login attempts.
-- Enforce strong password policies and unique credentials.
-- Forward authentication logs to a centralized SIEM for monitoring and investigation.
-- Monitor SSH login activity for suspicious access patterns.
-
-## Analyst Conclusion
-
-The incident highlights the importance of monitoring SSH authentication logs and implementing proper access controls.
-Further monitoring is recommended to ensure the system remains secure.
